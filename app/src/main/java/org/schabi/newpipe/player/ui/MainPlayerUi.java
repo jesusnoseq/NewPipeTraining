@@ -141,7 +141,7 @@ public final class MainPlayerUi extends VideoPlayerUi implements View.OnLayoutCh
         binding.playPauseButton.requestFocus();
 
         // Note: This is for automatically playing (when "Resume playback" is off), see #6179
-        if (player.getPlayWhenReady()) {
+        if (player.getPlayWhenReady() && player.isPlaybackAllowed()) {
             player.play();
         } else {
             player.pause();
@@ -324,9 +324,13 @@ public final class MainPlayerUi extends VideoPlayerUi implements View.OnLayoutCh
 
     @Override
     protected void setupElementsSize(final Resources resources) {
+        // the rest timer bar is always shown above the player, so keep the controls below it
+        final int restTimerBarHeight = PlayerHelper.isExternalVideoPlayerEnabled(context)
+                ? 0 : resources.getDimensionPixelSize(R.dimen.rest_timer_bar_height);
         setupElementsSize(
                 resources.getDimensionPixelSize(R.dimen.player_main_buttons_min_width),
-                resources.getDimensionPixelSize(R.dimen.player_main_top_padding),
+                resources.getDimensionPixelSize(R.dimen.player_main_top_padding)
+                        + restTimerBarHeight,
                 resources.getDimensionPixelSize(R.dimen.player_main_controls_padding),
                 resources.getDimensionPixelSize(R.dimen.player_main_buttons_padding)
         );

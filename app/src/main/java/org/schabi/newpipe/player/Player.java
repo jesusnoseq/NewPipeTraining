@@ -58,6 +58,7 @@ import android.media.AudioManager;
 import android.support.v4.media.session.MediaSessionCompat;
 import android.util.Log;
 import android.view.LayoutInflater;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -102,6 +103,7 @@ import org.schabi.newpipe.player.helper.CustomRenderersFactory;
 import org.schabi.newpipe.player.helper.LoadController;
 import org.schabi.newpipe.player.helper.PlayerDataSource;
 import org.schabi.newpipe.player.helper.PlayerHelper;
+import org.schabi.newpipe.player.helper.RestTimer;
 import org.schabi.newpipe.player.mediaitem.MediaItemTag;
 import org.schabi.newpipe.player.mediasession.MediaSessionPlayerUi;
 import org.schabi.newpipe.player.notification.NotificationPlayerUi;
@@ -273,6 +275,13 @@ public final class Player implements PlaybackListener, Listener {
 
     private boolean screenOn = true;
 
+    @NonNull
+    private final RestTimer.Listener restTimerListener = () -> {
+        if (videoPlayerSelected()) {
+            pause();
+        }
+    };
+
     /*//////////////////////////////////////////////////////////////////////////
     // Constructor
     //////////////////////////////////////////////////////////////////////////*/
@@ -321,6 +330,8 @@ public final class Player implements PlaybackListener, Listener {
                 new MediaSessionPlayerUi(this, mediaSession, sessionConnector),
                 new NotificationPlayerUi(this)
         );
+
+        RestTimer.getInstance().addListener(restTimerListener);
     }
 
     private VideoPlaybackResolver.QualityResolver getQualityResolver() {
@@ -426,7 +437,8 @@ public final class Player implements PlaybackListener, Listener {
                                 }
                                 simpleExoPlayer.seekTo(oldPlayQueue.getIndex(),
                                         data.getSeconds() * 1000L);
-                                simpleExoPlayer.setPlayWhenReady(playWhenReady);
+                                simpleExoPlayer.setPlayWhenReady(
+                                        playWhenReady && isPlaybackAllowed());
 
                             } else {
                                 final PlayQueue newPlayQueue;
@@ -490,7 +502,7 @@ public final class Player implements PlaybackListener, Listener {
                 simpleExoPlayer.prepare();
             }
             simpleExoPlayer.seekTo(playQueue.getIndex(), newQueue.getItem().getRecoveryPosition());
-            simpleExoPlayer.setPlayWhenReady(playWhenReady);
+            simpleExoPlayer.setPlayWhenReady(playWhenReady && isPlaybackAllowed());
 
         } else if (!exoPlayerIsNull()
                 && samePlayQueue
@@ -503,7 +515,7 @@ public final class Player implements PlaybackListener, Listener {
                     == com.google.android.exoplayer2.Player.STATE_IDLE) {
                 simpleExoPlayer.prepare();
             }
-            simpleExoPlayer.setPlayWhenReady(playWhenReady);
+            simpleExoPlayer.setPlayWhenReady(playWhenReady && isPlaybackAllowed());
 
         } else if (intent.getBooleanExtra(RESUME_PLAYBACK, false)
                 && DependentPreferenceHelper.getResumePlaybackEnabled(context)
@@ -633,7 +645,7 @@ public final class Player implements PlaybackListener, Listener {
                 .setUsePlatformDiagnostics(false)
                 .build();
         simpleExoPlayer.addListener(this);
-        simpleExoPlayer.setPlayWhenReady(playOnReady);
+        simpleExoPlayer.setPlayWhenReady(playOnReady && isPlaybackAllowed());
         simpleExoPlayer.setSeekParameters(PlayerHelper.getSeekParameters(context));
         simpleExoPlayer.setWakeMode(C.WAKE_MODE_NETWORK);
         simpleExoPlayer.setHandleAudioBecomingNoisy(true);
@@ -699,6 +711,7 @@ public final class Player implements PlaybackListener, Listener {
             Log.d(TAG, "destroy() called");
         }
 
+        RestTimer.getInstance().removeListener(restTimerListener);
         saveStreamProgressState();
         setRecovery();
         stopActivityBinding();
@@ -1751,9 +1764,20 @@ public final class Player implements PlaybackListener, Listener {
     //////////////////////////////////////////////////////////////////////////*/
     //region Player actions (play, pause, previous, fast-forward, ...)
 
+    /**
+     * @return whether playback can start: videos in the main player can only be watched while the
+     * {@link RestTimer} is running, while the popup and background players are not limited
+     */
+    public boolean isPlaybackAllowed() {
+        return !videoPlayerSelected() || RestTimer.getInstance().isRunning();
+    }
+
     public void play() {
         if (DEBUG) {
             Log.d(TAG, "play() called");
+        }
+        if (!isPlaybackAllowed()) {
+            return;
         }
         if (audioReactor == null || playQueue == null || exoPlayerIsNull()) {
             return;
@@ -1798,8 +1822,10 @@ public final class Player implements PlaybackListener, Listener {
                 // When state is completed (replay button is shown) then (re)play and do not pause
                 && currentState != STATE_COMPLETED) {
             pause();
-        } else {
+        } else if (isPlaybackAllowed()) {
             play();
+        } else {
+            Toast.makeText(context, R.string.rest_timer_required, Toast.LENGTH_SHORT).show();
         }
     }
 

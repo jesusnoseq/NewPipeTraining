@@ -107,4 +107,16 @@
         <item name="cornerSize">50%</item>
     </style>
 
+
+    <style name="RestTimerButton">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:background">?attr/selectableItemBackground</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:gravity">center</item>
+        <item name="android:minWidth">72dp</item>
+        <item name="android:textColor">@color/rest_timer_button_text</item>
+        <item name="android:textStyle">bold</item>
+    </style>
 </resources>

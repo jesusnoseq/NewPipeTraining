@@ -677,7 +677,7 @@ public abstract class VideoPlayerUi extends PlayerUi implements SeekBar.OnSeekBa
 
         player.seekTo(seekBar.getProgress());
         if (player.getExoPlayer().getDuration() == seekBar.getProgress()) {
-            player.getExoPlayer().play();
+            player.play();
         }
 
         binding.playbackCurrentTime.setText(getTimeString(seekBar.getProgress()));

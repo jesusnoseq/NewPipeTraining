@@ -42,6 +42,7 @@ import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.RelativeLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.AttrRes;
@@ -53,6 +54,8 @@ import androidx.appcompat.content.res.AppCompatResources;
 import androidx.appcompat.widget.Toolbar;
 import androidx.coordinatorlayout.widget.CoordinatorLayout;
 import androidx.core.content.ContextCompat;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.Fragment;
 import androidx.preference.PreferenceManager;
 
@@ -100,6 +103,7 @@ import org.schabi.newpipe.player.event.OnKeyDownListener;
 import org.schabi.newpipe.player.event.PlayerServiceExtendedEventListener;
 import org.schabi.newpipe.player.helper.PlayerHelper;
 import org.schabi.newpipe.player.helper.PlayerHolder;
+import org.schabi.newpipe.player.helper.RestTimer;
 import org.schabi.newpipe.player.playqueue.PlayQueue;
 import org.schabi.newpipe.player.playqueue.PlayQueueItem;
 import org.schabi.newpipe.player.playqueue.SinglePlayQueue;
@@ -232,6 +236,18 @@ public final class VideoDetailFragment
     private PlayerService playerService;
     private Player player;
     private final PlayerHolder playerHolder = PlayerHolder.getInstance();
+    private final RestTimer restTimer = RestTimer.getInstance();
+    private final RestTimer.Listener restTimerListener = new RestTimer.Listener() {
+        @Override
+        public void onRestTimerTick() {
+            updateRestTimerBar();
+        }
+
+        @Override
+        public void onRestTimerFinished() {
+            updateRestTimerBar();
+        }
+    };
 
     /*//////////////////////////////////////////////////////////////////////////
     // Service management
@@ -389,8 +405,16 @@ public final class VideoDetailFragment
     }
 
     @Override
+    public void onStart() {
+        super.onStart();
+        restTimer.addListener(restTimerListener);
+        updateRestTimerBar();
+    }
+
+    @Override
     public void onStop() {
         super.onStop();
+        restTimer.removeListener(restTimerListener);
 
         if (!activity.isChangingConfigurations()) {
             activity.sendBroadcast(new Intent(ACTION_VIDEO_FRAGMENT_STOPPED));
@@ -483,6 +507,10 @@ public final class VideoDetailFragment
             }
             openVideoPlayerAutoFullscreen();
         });
+
+        binding.restTimerBar.restTimer1.setOnClickListener(v -> startRest(1));
+        binding.restTimerBar.restTimer2.setOnClickListener(v -> startRest(2));
+        binding.restTimerBar.restTimer3.setOnClickListener(v -> startRest(3));
 
         binding.detailControlsBackground.setOnClickListener(v -> openBackgroundPlayer(false));
         binding.detailControlsPopup.setOnClickListener(v -> openPopupPlayer(false));
@@ -639,6 +667,12 @@ public final class VideoDetailFragment
                         : View.GONE
         );
         accommodateForTvAndDesktopMode();
+
+        ViewCompat.setOnApplyWindowInsetsListener(binding.detailThumbnailRootLayout,
+                (view, windowInsets) -> {
+                    updateRestTimerBarPosition(windowInsets);
+                    return windowInsets;
+                });
     }
 
     @Override
@@ -835,6 +869,7 @@ public final class VideoDetailFragment
 
         initTabs();
         currentInfo = null;
+        updateRestTimerBar();
         if (currentWorker != null) {
             currentWorker.dispose();
         }
@@ -847,6 +882,7 @@ public final class VideoDetailFragment
 
         initTabs();
         currentInfo = null;
+        updateRestTimerBar();
         if (currentWorker != null) {
             currentWorker.dispose();
         }
@@ -1532,6 +1568,7 @@ public final class VideoDetailFragment
         super.handleResult(info);
 
         currentInfo = info;
+        updateRestTimerBar();
         setInitialData(info.getServiceId(), info.getOriginalUrl(), info.getName(), playQueue);
 
         updateTabs(info);
@@ -1914,6 +1951,10 @@ public final class VideoDetailFragment
     @Override
     public void onFullscreenStateChanged(final boolean fullscreen) {
         setupBrightness();
+        if (binding != null) {
+            updateRestTimerBarPosition(
+                    ViewCompat.getRootWindowInsets(binding.detailThumbnailRootLayout));
+        }
         if (!isPlayerAndPlayerServiceAvailable()
                 || player.UIs().get(MainPlayerUi.class).isEmpty()
                 || getRoot().map(View::getParent).isEmpty()) {
@@ -2276,7 +2317,80 @@ public final class VideoDetailFragment
         playerHolder.stopService();
         setInitialData(0, null, "", null);
         currentInfo = null;
+        updateRestTimerBar();
         updateOverlayData(null, null, List.of());
+    }
+
+    /*//////////////////////////////////////////////////////////////////////////
+    // Rest timer
+    //////////////////////////////////////////////////////////////////////////*/
+
+    /**
+     * Starts the rest countdown and plays the video, which will be paused by the {@link Player}
+     * when the countdown finishes.
+     *
+     * @param minutes how long the rest lasts
+     */
+    private void startRest(final int minutes) {
+        if (currentInfo == null) {
+            return;
+        }
+        restTimer.start(minutes);
+
+        if (isPlayerAvailable() && player.videoPlayerSelected()
+                && player.getPlayQueue() != null && !player.exoPlayerIsNull()) {
+            player.play();
+            return;
+        }
+
+        autoPlayEnabled = true; // forcefully start playing
+        if (isPlayerAvailable()) {
+            player.setRecovery(); // same workaround as when clicking on the thumbnail
+        }
+        openVideoPlayer(false);
+    }
+
+    private void updateRestTimerBar() {
+        if (binding == null) {
+            return;
+        }
+        // the playback of external players can't be controlled
+        binding.restTimerBar.getRoot().setVisibility(
+                isExternalPlayerEnabled() ? View.GONE : View.VISIBLE);
+        updateRestTimerButton(binding.restTimerBar.restTimer1, 1);
+        updateRestTimerButton(binding.restTimerBar.restTimer2, 2);
+        updateRestTimerButton(binding.restTimerBar.restTimer3, 3);
+    }
+
+    private void updateRestTimerButton(final TextView button, final int minutes) {
+        final boolean selected = restTimer.getSelectedMinutes() == minutes;
+        // round up, so that the countdown starts from the full duration and ends when reaching 0
+        button.setText(selected
+                ? Localization.getDurationString((restTimer.getRemainingMillis() + 999) / 1000)
+                : getString(R.string.rest_timer_minutes, minutes));
+        button.setContentDescription(
+                getResources().getQuantityString(R.plurals.minutes, minutes, minutes));
+        button.setSelected(selected);
+
+        final boolean enabled = currentInfo != null;
+        button.setEnabled(enabled);
+        button.setAlpha(enabled ? 1.0f : 0.5f);
+    }
+
+    /**
+     * In fullscreen the player is drawn behind the status bar and the display cutout, so move the
+     * rest timer bar below them.
+     *
+     * @param windowInsets the current window insets, or null if they are not known yet
+     */
+    private void updateRestTimerBarPosition(@Nullable final WindowInsetsCompat windowInsets) {
+        if (binding == null) {
+            return;
+        }
+        final int top = windowInsets == null || !isFullscreen() ? 0
+                : windowInsets.getInsets(WindowInsetsCompat.Type.systemBars()
+                        | WindowInsetsCompat.Type.displayCutout()).top;
+        binding.restTimerBar.getRoot().setTranslationY(top);
     }
 
     /*//////////////////////////////////////////////////////////////////////////

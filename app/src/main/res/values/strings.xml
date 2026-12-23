@@ -690,6 +690,9 @@
 \nAre you sure\?</string>
     <string name="remove_watched_popup_partially_watched_streams">Remove partially watched streams</string>
     <string name="new_seek_duration_toast">Due to ExoPlayer constraints the seek duration was set to %d seconds</string>
+    <!-- Rest timer: videos can only be played while resting. Short for "%d minutes" -->
+    <string name="rest_timer_minutes">%d min</string>
+    <string name="rest_timer_required">Choose a rest time to play</string>
     <!-- Time duration plurals -->
     <plurals name="seconds">
         <item quantity="one">%d second</item>
