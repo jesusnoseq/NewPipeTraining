@@ -31,6 +31,19 @@
 >
 > <b>"NewPipe" IS A REGISTERED WORD MARK SUBJECT TO [ITS TRADEMARK POLICY](https://newpipe-ev.de/policy/trademark/). INFRINGING APPLICATIONS WILL NOT BE TOLERATED.</b>
 
+## Changes in this fork
+
+This is NewPipeTraining, an unofficial fork of [NewPipe](https://github.com/TeamNewPipe/NewPipe) for watching videos only while resting between training sets. It is not affiliated with or supported by the NewPipe team, so please don't report problems with this fork to them. The rest of this document comes from the original project.
+
+**Rest timer**
+
+* Three buttons, **1 min**, **2 min** and **3 min**, are always visible at the top of the video, in fullscreen too.
+* Videos open paused. Tapping a button plays the video and starts a countdown, shown on that button. Tapping any button again restarts the countdown with that duration.
+* When the countdown reaches zero, the video pauses at its current position.
+* The countdown measures real time: it keeps running while the video is paused or buffering.
+* Without a countdown running, videos can't be played in the main player. The popup and background players are not limited.
+* The buttons are hidden when an external video player is used.
+
 ## Screenshots
 
 [<img src="/fastlane/metadata/android/en-US/images/phoneScreenshots/00.png" width=160>](/fastlane/metadata/android/en-US/images/phoneScreenshots/00.png)
